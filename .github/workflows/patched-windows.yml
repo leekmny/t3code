@@ -21,11 +21,11 @@ concurrency:
 
 env:
   UPSTREAM_REPOSITORY: pingdotgg/t3code
-  PATCH_BASE: 9292b03dc82e456979c0f3ffae5dda877a64e388
-  PATCH_FIRST: f0ae36f0d946975ff5009678b49bc1cf708769ed
-  PATCH_HEAD: 1e0b1fd11a7a8cca4318b4032fe59f08c82b060d
-  # The patch base was on the 0.1.12 nightly train after stable 0.1.11.
-  PATCHED_CURRENT_VERSION: "0.1.12"
+  PATCH_BASE: 64fe9a63cd58b36bf61ef950796c1a2f7fcfcbff
+  PATCH_FIRST: 6ce8045d29999bc88c128f8870ff3d8db76631f8
+  PATCH_HEAD: 33d8913b40f9b1a44d6d02b3b49b1ff967bc3bbe
+  # The patch base matches upstream stable v0.1.16.
+  PATCHED_CURRENT_VERSION: "0.1.16"
 
 jobs:
   resolve:
