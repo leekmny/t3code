@@ -21,6 +21,7 @@ const state = vi.hoisted(() => ({
   granted: new Set<string>(),
   effects: [] as string[],
   latestRun: null as { readonly status: string; readonly completedAt: string | null } | null,
+  supportsThreadStop: false,
   completed: deferred<void>(),
   show: vi.fn<
     (
@@ -60,6 +61,7 @@ vi.mock("../state/session", () => ({
 vi.mock("../state/entities", () => ({
   readEnvironmentServerConfigLoaded: () => true,
   readEnvironmentSupportsAutoSettleOptOut: () => true,
+  readEnvironmentSupportsThreadStop: () => state.supportsThreadStop,
   readThreadShell: () => ({
     id: "thread",
     environmentId: "secondary",
@@ -69,6 +71,7 @@ vi.mock("../state/entities", () => ({
     worktreePath: null,
     lineage: { relationshipToParent: null },
     runtime: null,
+    archivedAt: null,
     latestRun: state.latestRun,
   }),
   useProjects: () => [{ id: "project", environmentId: "secondary" }],
@@ -82,7 +85,24 @@ vi.mock("../state/threadHandoff", () => ({
   readCanMoveThreads: () => false,
 }));
 vi.mock("../state/environments", () => ({ usePrimaryEnvironmentId: () => "primary" }));
-vi.mock("../state/threads", () => ({ threadEnvironment: { updateMetadata: "metadata" } }));
+vi.mock("../state/threads", () => ({
+  threadEnvironment: { updateMetadata: "metadata", interruptTurn: "interrupt" },
+}));
+vi.mock("../state/use-orchestration-command", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../state/use-orchestration-command")>()),
+  useOrchestrationCommand:
+    (operation: string) =>
+    async ({
+      environmentId,
+      input,
+    }: {
+      environmentId: string;
+      input: { threadId: string; runId?: string };
+    }) => {
+      recordEffect(`${operation}:${environmentId}:${input.threadId}:${input.runId ?? "thread"}`);
+      return AsyncResult.success(undefined);
+    },
+}));
 vi.mock("../state/use-atom-command", () => ({
   useAtomCommand: () => async () => {
     recordEffect("metadata");
@@ -185,6 +205,7 @@ beforeEach(() => {
   state.granted = new Set(["primary"]);
   state.effects = [];
   state.latestRun = null;
+  state.supportsThreadStop = false;
   state.completed = deferred<void>();
   state.show.mockReset().mockResolvedValue(null);
 });
@@ -255,5 +276,27 @@ describe("thread menu snooze", () => {
     createMenu().openMenu(position);
     await state.completed.promise;
     expect(state.effects).toEqual(["snoozeThread"]);
+  });
+
+  it("stops an idle thread without narrowing the request to its latest run", async () => {
+    state.granted.add("secondary");
+    state.latestRun = { status: "completed", completedAt: "2026-11-23T00:00:00.000Z" };
+    state.supportsThreadStop = true;
+    state.show.mockResolvedValue("stop");
+    createMenu().openMenu(position);
+    expect(state.show.mock.calls[0]![0]).toContainEqual({
+      id: "stop",
+      label: "Stop background work",
+      icon: "square",
+    });
+    await state.completed.promise;
+    expect(state.effects).toEqual(["interrupt:secondary:thread:thread"]);
+  });
+
+  it("omits Stop background work when the server does not support thread-scoped Stop", () => {
+    state.granted.add("secondary");
+    state.latestRun = { status: "completed", completedAt: "2026-11-23T00:00:00.000Z" };
+    createMenu().openMenu(position);
+    expect(state.show.mock.calls[0]![0].some((item) => item.id === "stop")).toBe(false);
   });
 });

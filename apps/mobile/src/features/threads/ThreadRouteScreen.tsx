@@ -1083,7 +1083,24 @@ function ThreadRouteContent(
   const handleOpenConnectionEditor = () => {
     void navigation.navigate("Connections");
   };
+  const supportsThreadStop =
+    routeEnvironmentRuntime?.serverConfig?.environment.capabilities.threadStop === true;
   const confirmedStopTargetsRef = useRef(new Set<string>());
+  const handleStopBackgroundWork = () => {
+    if (
+      !selectedThread ||
+      !supportsThreadStop ||
+      !readEnvironmentScope(selectedThread.environmentId, AuthOrchestrationOperateScope)
+    ) {
+      return;
+    }
+    void interruptThreadTurn({
+      environmentId: selectedThread.environmentId,
+      input: {
+        threadId: selectedThread.id,
+      },
+    });
+  };
   const handleStopThread = useStableCallback((threadKey: string, confirmedRunId: RunId | null) => {
     if (
       !selectedThread ||
@@ -1531,6 +1548,16 @@ function ThreadRouteContent(
               hasSubagents={hasSubagents}
               onOpenAgentsInspector={handleOpenAgentsInspector}
               onReturnToThread={props.onReturnToThread}
+              onStopBackgroundWork={
+                supportsThreadStop &&
+                canOperateThread &&
+                !awaitingBootstrapTurn &&
+                composer.interruptibleRunId === null &&
+                selectedThread.archivedAt === null &&
+                selectedThread.latestRun !== null
+                  ? handleStopBackgroundWork
+                  : undefined
+              }
             />
           )
         }
